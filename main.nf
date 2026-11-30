@@ -5,12 +5,13 @@ include { GENOMAD
           GENOMAD_DB_DOWNLOAD } from "./modules/genomad.nf"
 include { CHECKV 
           CHECKV_DB_DOWNLOAD } from "./modules/checkv.nf"
-include { VCONTACT3 
-          VCONTACT3_DB_DOWNLOAD } from "./modules/vcontact3.nf"
 include { PHAROKKA 
           PHAROKKA_DB_DOWNLOAD } from "./modules/pharokka.nf"
 include { PHOLD 
           PHOLD_DB_DOWNLOAD } from "./modules/phold.nf"
+include { SEQKIT_RMDUP } from "./modules/seqkit.nf"
+include { VCONTACT3 
+          VCONTACT3_DB_DOWNLOAD } from "./modules/vcontact3.nf"
 
 workflow {
 
@@ -52,13 +53,15 @@ workflow {
     checkv_fna_ch
         .map { it[1..2] }
         .collect()
-        .set { vcontact3_in_ch }
+        .set { vir_fna_ch }
+    
+    SEQKIT_RMDUP(vir_fna_ch).set { vir_mfa }
 
     input_ch
         .map { it[0] }
         .collect()
         .set { ids_ch }
 
-    VCONTACT3(vcontact3_in_ch, vcontact3_db_ch, ids_ch)
+    VCONTACT3(vir_mfa, vcontact3_db_ch, ids_ch)
     
 }

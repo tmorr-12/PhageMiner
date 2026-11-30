@@ -8,7 +8,7 @@ process VCONTACT3 {
     publishDir "${params.outdir}"
 
     input:
-    path(fastas, stageAs: "fastas/*")
+    path(vir_mfa)
     path(vcontact3_db)
     val(ids)
 
@@ -17,12 +17,8 @@ process VCONTACT3 {
 
     script:
     """
-    for file in fastas/*; do
-        cat \${file} >> vcontact3_in.fna
-    done 
-
     vcontact3 run \\
-        --nucleotide vcontact3_in.fna \\
+        --nucleotide ${vir_mfa} \\
         --output vcontact3_results \\
         --db-version 230 \\
         -d ${vcontact3_db} \\
@@ -53,7 +49,9 @@ process VCONTACT3_DB_DOWNLOAD {
 
     script:
     """
+    mkdir vcontact3
     vcontact3 prepare_databases --get-version latest --set-location .
+    mv v230 vcontact3
     """
 
     stub:

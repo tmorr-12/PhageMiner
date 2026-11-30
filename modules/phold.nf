@@ -1,7 +1,7 @@
 process PHOLD {
     // https://github.com/gbouras13/phold
     tag "${ID}"
-    label "large"
+    label "huge"
 
     container "quay.io/biocontainers/phold:1.3.0--pyhdfd78af_0"
 
@@ -21,6 +21,7 @@ process PHOLD {
     phold run \\
         -i ${pharokka_gbk} \\
         -o phold_out \\
+        -d ${phold_db} \\
         -f \\
         --cpu \\
         -t ${task.cpus}
@@ -42,12 +43,13 @@ process PHOLD_DB_DOWNLOAD {
     storeDir "${params.outdir}/databases"
 
     output:
-    path("phold_db"), emit: pharokka_db
+    path("phold_db"), emit: phold_db
 
     script:
     """
-    export HOME=\$PWD/phold_db
-    phold install -t ${task.cpus}
+    phold install \\
+        -d phold_db \\
+        -t ${task.cpus}
     """
 
     stub:
