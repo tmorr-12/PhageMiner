@@ -25,6 +25,8 @@ process PHOLD {
         -f \\
         --cpu \\
         -t ${task.cpus}
+
+    mv phold_out/phold.gbk ${ID}_phold.gbk
     """
 
     stub:
