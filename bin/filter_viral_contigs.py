@@ -17,17 +17,10 @@ import pandas as pd
 def parse_args():
     parser = argparse.ArgumentParser("Filter viral contigs based on specified criteria")
     parser.add_argument("--id", type=str, required=True, help="ID of sample")
-
-    parser.add_argument("--genomad_summary", type=Path, required=True, help="Path to geNomad summary .tsv file")
     parser.add_argument("--checkv_summary", type=Path, required=True, help="Path to CheckV summary .tsv file")
-
     parser.add_argument("--checkv_viral_fasta", type=Path, required=True, help="Path to CheckV viruses .fna")
     parser.add_argument("--checkv_proviral_fasta", type=Path, required=True, help="Path to CheckV proviruses .fna file")
-
-    parser.add_argument("--min_hallmarks", type=int, required=True, help="Minimum number of geNomad hallmarks")
-    parser.add_argument("--min_viral_genes", type=int, required=True, help="Minimum number of CheckV viral genes")
     parser.add_argument("--min_completeness", type=float, required=True, help="Minimum CheckV completeness")
-
     return parser.parse_args()
 
 
@@ -63,27 +56,18 @@ def store_contigs(fasta):
 def main():
     args = parse_args()
 
-    hallmarks = parse_summary(args.genomad_summary, "n_hallmarks", args.min_hallmarks, "seq_name")
-    viral_genes = parse_summary(args.checkv_summary, "viral_genes", args.min_viral_genes, "contig_id")
     completeness = parse_summary(args.checkv_summary, "completeness", args.min_completeness, "contig_id")
-    
-    pass_count, candidate_list = defaultdict(int), set()
-    for candidates in [hallmarks, viral_genes, completeness]:
-        for idn in candidates:
-            pass_count[idn] += 1
-            if pass_count[idn] >= 2:
-                candidate_list.add(idn)
     
     viral_contigs = store_contigs(args.checkv_viral_fasta)
     proviral_contigs = store_contigs(args.checkv_proviral_fasta)
     
     with open(f"{args.id}_filtered.fna", "w") as out_f:
-        for candidate in candidate_list:
-            out_f.write(f">{candidate}\n")
-            if candidate in viral_contigs.keys():
-                out_f.write(f"{viral_contigs[candidate]}\n")
-            if f"{candidate}_1" in proviral_contigs.keys():
-                out_f.write(f"{proviral_contigs[f"{candidate}_1"]}\n")
+        for c in completeness:
+            out_f.write(f">{c}\n")
+            if c in viral_contigs.keys():
+                out_f.write(f"{viral_contigs[c]}\n")
+            if f"{c}_1" in proviral_contigs.keys():
+                out_f.write(f"{proviral_contigs[f"{c}_1"]}\n")
     
 
 if __name__ == "__main__":

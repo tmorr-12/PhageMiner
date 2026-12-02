@@ -12,7 +12,7 @@ process PHOLD {
     path(phold_db)
 
     output:
-    tuple val(ID), path("phold_out")
+    tuple val(ID), path("${ID}_phold.gbk")
 
     script:
     """
