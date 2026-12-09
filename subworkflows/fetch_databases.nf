@@ -1,11 +1,11 @@
 #!/usr/bin/env nextflow
 
-include { GENOMAD_DB_DOWNLOAD } from "../modules/genomad.nf"
-include { CHECKV_DB_DOWNLOAD } from "../modules/checkv.nf"
-include { PHAROKKA_DB_DOWNLOAD } from "../modules/pharokka.nf"
-include { PHOLD_DB_DOWNLOAD } from "../modules/phold.nf"
-include { VCONTACT3_DB_DOWNLOAD } from "../modules/vcontact3.nf"
-include { DEFENSE_FINDER_MODELS_DOWNLOAD } from '../modules/defensefinder.nf'
+include { GENOMAD_DB_DOWNLOAD } from "../modules/genomad"
+include { CHECKV_DB_DOWNLOAD } from "../modules/checkv"
+include { PHAROKKA_DB_DOWNLOAD } from "../modules/pharokka"
+include { PHOLD_DB_DOWNLOAD } from "../modules/phold"
+include { VCONTACT3_DB_DOWNLOAD } from "../modules/vcontact3"
+include { DEFENSE_FINDER_MODELS_DOWNLOAD } from '../modules/defensefinder'
 
 workflow FETCH_DATABASES {
 

@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
 
-"""
-Contigs pass filter if they satisfy at least 2 of 3 criteria:
-    - n_hallmarks >= 2 (genomad)
-    - viral_genes >= 5 (checkv)
-    - completeness >= 50.0 (checkv)
-"""
-
 import argparse
 from pathlib import Path
 from collections import defaultdict

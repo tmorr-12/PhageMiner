@@ -1,11 +1,11 @@
 #!/usr/bin/env nextflow
 
-include { PHAROKKA } from "../modules/pharokka.nf"
-include { PHOLD } from "../modules/phold.nf"
-include { SEQKIT_RMDUP } from "../modules/seqkit.nf"
-include { VCONTACT3 } from "../modules/vcontact3.nf"
-include { ABRICATE } from "../modules/abricate.nf"
-include { DEFENSE_FINDER } from "../modules/defensefinder.nf"
+include { PHAROKKA } from "../modules/pharokka"
+include { PHOLD } from "../modules/phold"
+include { SEQKIT_RMDUP } from "../modules/seqkit"
+include { VCONTACT3 } from "../modules/vcontact3"
+include { ABRICATE } from "../modules/abricate"
+include { DEFENSE_FINDER } from "../modules/defensefinder"
 
 workflow PHANNOTATION {
 

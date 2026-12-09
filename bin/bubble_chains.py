@@ -1,260 +1,244 @@
 #!/usr/bin/env python3
 
-import sys
-from pathlib import Path
+"""
+This script takes a GFA file output by unicycler, searches for Bubble chains and outputs a fasta file containing 
+n iterations of possible sequence order. This fasta file is analysed by geNomad to viral sequence and annotated to 
+reveal genes previously hidden by a fragmented assembly graph
+"""
+
+import argparse
+import logging
+import math
+import random
 from collections import defaultdict
+from itertools import product
+from pathlib import Path
+from typing import NamedTuple
 
 FLIP = {'+': '-', '-': '+'}
-COMP = str.maketrans('ATCG', 'TAGC') # for reverse complement
+COMP = str.maketrans('ATCG', 'TAGC')
+LOG = logging.getLogger(__name__)
+
+class OrNode(NamedTuple):
+    """An oriented node is a node with a strand orientation, e.g. ('12', '+') or ('13', '-')."""
+    id: str
+    orient: str
+
+    def __str__(self) -> str:
+        return f"{self.id}{self.orient}"
+
+    def __repr__(self):
+        return f"{self.id}{self.orient}"
+
+    def flip(self):
+        """Flip the orientation of the node to account for strand ambiguity"""
+        return OrNode(self.id, FLIP[self.orient])
+
+    def get_seq(self, seq_dict: dict[str, str]) -> str:
+        """Retrieve sequence of node"""
+        s = seq_dict[self.id]
+        return s if self.orient == '+' else s.translate(COMP)[::-1]
+
+class Bubble(NamedTuple):
+    """A Bubble™ is defined as a source node with two successor nodes (a, b) that converge to a single sink node"""
+    source: OrNode
+    a: OrNode
+    b: OrNode
+    sink: OrNode
+
+    def __repr__(self):
+        return f"[{self.source}, {self.a}, {self.b}, {self.sink}]"
 
 
-def parse_gfa(gfa: Path, length_cutoff: int) -> tuple[dict[str, str], set]:
-    """
-    Parse a GFA file and return nodes and edges:
-
-    Args:
-        gfa: Path to the GFA file
-        length_cutoff: Maximum length of nodes to include
-    
-    Returns:
-        nodes: Dictionary containing node_id as keys and sequences as values
-            - Nodes are specified by 'S' (segment) lines in the GFA file
-            - Only nodes with sequence length less than or equal to length_cutoff are included
-            - Format: {node_id: sequence}
-        edges: Set of oriented edges ((from_id, from_orient), (to_id, to_orient))
-            - Edges are specified by 'L' (link) lines in the GFA file
-            - To account for strand ambiguity, links are stored in both orientations ('+' and '-')
-            - Format: {((from_id, from_orient), (to_id, to_orient))}
-    """
-    nodes = {}
+def parse_gfa(gfa: Path, length_cutoff: int) -> tuple[dict[str, str], set[OrNode, OrNode]]:
+    """Parse GFA file and return dictionary of sequences and set of edges"""
+    seq_dict = {}
     edges = set()
     with open(gfa, 'r') as f:
         for line in f:
-            if line.startswith('S'):
+            if line.startswith('S'): # nodes are specified by 'S' (segment) lines
                 parts = line.strip().split('\t')
                 node_id, sequence = parts[1], parts[2]
-                if len(sequence) <= length_cutoff:
-                    nodes[node_id] = sequence
-            elif line.startswith('L'):
+                if len(sequence) <= length_cutoff: # only nodes less than or equal to length_cutoff are included
+                    seq_dict[node_id] = sequence
+            elif line.startswith('L'): # edges are specified by 'L' (link) lines
                 parts = line.strip().split('\t')
-                u, u_or, v, v_or = parts[1], parts[2], parts[3], parts[4]
-                edges.add(((u, u_or), (v, v_or)))
-                edges.add(((v, FLIP[v_or]), (u, FLIP[u_or])))
-    return nodes, edges
+                a = OrNode(id=parts[1], orient=parts[2])
+                b = OrNode(id=parts[3], orient=parts[4])
+                edges.add((a, b))
+                edges.add((b.flip(), a.flip()))
+    return seq_dict, edges
 
 
-def find_starter_nodes(nodes: dict[str, str], edges: set) -> list:
-    """
-    A starter node is defined as an oriented node (id, orient) with indegree 2 and outdegree 2
-    All possible starter nodes are returned, regardless of whether they are part of a bubble chain
-
-    Args:
-        nodes: Dictionary of nodes {node_id: sequence}
-        edges: Set of oriented edges ((from_id, from_orient), (to_id, to_orient))
-    
-    Returns:
-        List of starter nodes
-        - Format: [(node_id, orient)]
-    """
-    oriented = [(n, o) for n in nodes for o in '+-'] # Make a list of all nodes and all orientations
-    indegree = {x: 0 for x in oriented} # Initialize indegree and outdegree dictionaries
-    outdegree = {x: 0 for x in oriented}
-    for frm, to in edges: # Count [in/out]degree for each node in each orientation, edges format as in parse_gfa
-        if frm in outdegree:
-            outdegree[frm] += 1
-        if to in indegree:
-            indegree[to] += 1
-    return [x for x in oriented if indegree[x] == 2 and outdegree[x] == 2]
-
-
-class Bubble:
-    """
-    In isolation, a bubble is defined as a source node with two successor nodes (a, b) that converge to a single sink 
-    node. All source nodes have an in degree of 2 and and out degree of 2, and all successor nodes have an in degree of
-    1 and an out degree of 1. A source node does not need to be a starter node, but all starter nodes are source nodes.
-    All four nodes (source, a, b, sink) must be distinct segments to avoid loops or self-twins.
-
-    Attributes:
-        source: The source node (node_id, orient)
-        a: The first successor node (node_id, orient)
-        b: The second successor node (node_id, orient)
-        sink: The sink node (node_id, orient)
-    """
-    def __init__(
-        self, 
-        source: tuple[str, str], 
-        a: tuple[str, str], 
-        b: tuple[str, str], 
-        sink: tuple[str, str]
-    ):
-        self.source = source
-        self.a = a
-        self.b = b
-        self.sink = sink
-
-
-def find_bubble(source, succ, pred):
-    """
-    Return (a, b, sink) if the oriented node `source` opens a simple bubble.
-    """
-    if len(succ[source]) != 2:
+def find_bubble(source: OrNode, succ: defaultdict[set], pred: defaultdict[set]) -> Bubble | None:
+    """Screen node against criteria to find bubbles"""
+    if len(pred[source]) != 2: # if indegree of source is not 2, it cannot be a bubble
         return None
+
+    if len(succ[source]) != 2: # if outdegree of source is not 2, it cannot be a bubble
+        return None
+
     a, b = sorted(succ[source])
     for n in (a, b):
-        if len(pred[n]) != 1 or len(succ[n]) != 1:
+        if len(pred[n]) != 1 or len(succ[n]) != 1: # if a/b node's [in/out]degree != 1, it cannot be a bubble
             return None
-    (ta,), (tb,) = succ[a], succ[b]
+
+    (ta,), (tb,) = succ[a], succ[b] # if a and b do not converge on the same sink, it cannot be a bubble
     if ta != tb:
         return None
-    # all four must be distinct segments (guards against loops/self-twins)
-    if len({source[0], a[0], b[0], ta[0]}) != 4:
+
+    if len({source.id, a.id, b.id, ta.id}) != 4: # if the four nodes are not distinct, it cannot be a bubble
         return None
-    return a, b, ta
+
+    return Bubble(source, a, b, ta)
 
 
-def find_bubble_chains(starter_nodes, nodes, edges) -> list:
-    """
-    Return bubble chains as lists of (source, a, b, sink) oriented tuples.
-    A chain on the + strand is also seen from the - strand; only one copy
-    (the longest) is kept.
-    """
-    succ = defaultdict(set)
-    pred = defaultdict(set)
+def find_bubble_chains(edges: set[OrNode, OrNode], seq_dict: dict[str, str], min_length: int) -> list[list[Bubble]]:
+    """Find bubble chains in the adjacency list (edges)"""
+    succ, pred = defaultdict(set), defaultdict(set)
     for u, v in edges:
-        if u[0] in nodes and v[0] in nodes:
-            succ[u].add(v)
-            pred[v].add(u)
+        succ[u].add(v)
+        pred[v].add(u)
 
-    bubbles = {}
-    for s in starter_nodes:
-        bubble = find_bubble(s, succ, pred)
+    bubble_dict = {}
+    for source in list(succ):
+        bubble = find_bubble(source, succ, pred)
         if bubble:
-            bubbles[s] = bubble
+            bubble_dict[source] = bubble
 
-    sinks = {b[2] for b in bubbles.values()}
-    heads = [s for s in bubbles if s not in sinks]
+    sources = [b.source for b in bubble_dict.values()]
 
     candidates = []
-    for head in heads:
-        chain, seen, cur = [], set(), head
-        while cur in bubbles and cur not in seen:
-            a, b, sink = bubbles[cur]
-            seen.add(cur)
-            chain.append((cur, a, b, sink))
-            cur = sink
+    for source in sources:
+        chain = []
+        seen = set()
+        curr = source
+        while curr in bubble_dict and curr not in seen:
+            bubble = bubble_dict[curr]
+            chain.append(bubble)
+            seen.add(curr)
+            curr = bubble.sink
         if chain:
             candidates.append(chain)
 
-    # Deduplicate strand-twins (and any overlaps) by segment ID, longest first
-    candidates.sort(key=len, reverse=True)
-    visited = set()
+    candidates = sorted(candidates, key=len, reverse=True)
     chains = []
+    visited = set()
     for chain in candidates:
-        segs = {n[0] for bub in chain for n in bub}
-        if segs & visited:
+        segments = {node.id for bubble in chain for node in bubble}
+        if segments & visited:
             continue
-        visited |= segs
+        visited |= segments
         chains.append(chain)
-    return chains
+
+    filtered_chains = []
+    for chain in chains:
+        total = len(seq_dict[chain[0].source.id])
+        for bubble in chain:
+            total += max(len(seq_dict[bubble.a.id]), len(seq_dict[bubble.b.id]))
+            total += len(seq_dict[bubble.sink.id])
+        if total >= min_length:
+            filtered_chains.append(chain)
+    return filtered_chains
 
 
-def fmt(x):
-    return f"{x[0]}{x[1]}"
-
-
-def oriented_seq(node, nodes):
-    """Sequence of an oriented node: reverse complement if the strand is '-'."""
-    seq = nodes[node[0]]
-    return seq if node[1] == '+' else seq.translate(COMP)[::-1]
-
-
-class BubbleTreeNode:
-    __slots__ = ('label', 'seq', 'parent', 'left', 'right', 'depth')
-
-    def __init__(self, label, seq, parent=None):
-        self.label = label
-        self.seq = seq
-        self.parent = parent
-        self.left = None
-        self.right = None
-        self.depth = 0 if parent is None else parent.depth + 1
-
-    def is_leaf(self):
-        return self.left is None and self.right is None
-
-
-def build_binary_tree(chain, nodes):
+def iter_paths(chain: list[Bubble], seq_dict: dict[str, str], max_paths: int | None, n_paths: int, rng: random.Random):
     """
-    Build a binary tree for one bubble chain.
-    Root = first source. Level i (1..n) = choice at bubble i:
-    left child = branch A + sink, right child = branch B + sink.
-    The sink is the next bubble's source, so it is stored once per level.
-    Returns the root.
+    Yield (labels, sequence) for paths through a chain
+    If the chain has more than max_paths paths, yield a random sample of max_paths distinct paths instead
     """
-    root = BubbleTreeNode(fmt(chain[0][0]), oriented_seq(chain[0][0], nodes))
-    frontier = [root]
-    for source, a, b, sink in chain:
-        sink_seq = oriented_seq(sink, nodes)
-        next_frontier = []
-        for parent in frontier:
-            parent.left = BubbleTreeNode(f"{fmt(a)},{fmt(sink)}",
-                                         oriented_seq(a, nodes) + sink_seq, parent)
-            parent.right = BubbleTreeNode(f"{fmt(b)},{fmt(sink)}",
-                                          oriented_seq(b, nodes) + sink_seq, parent)
-            next_frontier += [parent.left, parent.right]
-        frontier = next_frontier
-    return root
+    head_label = str(chain[0].source)
+    head_seq = chain[0].source.get_seq(seq_dict)
+
+    options = [] # one list of (label, seq) choices per bubble
+    for b in chain:
+        sink_seq = b.sink.get_seq(seq_dict)
+        options.append([
+            (f"{b.a} {b.sink}", b.a.get_seq(seq_dict) + sink_seq),
+            (f"{b.b} {b.sink}", b.b.get_seq(seq_dict) + sink_seq),
+        ])
+
+    if max_paths is None or n_paths <= max_paths:
+        combos = product(*options)
+    else:
+        # Draw distinct path indices, then decode each one (mixed radix) into one choice per bubble
+        indices = set()
+        while len(indices) < max_paths:
+            indices.add(rng.randrange(n_paths))
+
+        def decode(idx: int) -> list[tuple[str, str]]:
+            combo = []
+            for opts in options:
+                idx, r = divmod(idx, len(opts))
+                combo.append(opts[r])
+            return combo
+
+        combos = (decode(i) for i in sorted(indices))
+
+    for combo in combos:
+        labels = [head_label] + [c[0] for c in combo]
+        yield labels, head_seq + ''.join(c[1] for c in combo)
 
 
-def iter_leaves(root):
-    """Depth-first, left-to-right, without recursion."""
-    stack = [root]
-    while stack:
-        node = stack.pop()
-        if node.is_leaf():
-            yield node
-        else:
-            stack.append(node.right)   # pushed first so left is visited first
-            stack.append(node.left)
+def parse_args():
+    parser = argparse.ArgumentParser(description="Build iterations of fragmented prophage sequence for gene discovery")
+    parser.add_argument("-g", "--gfa", type=Path, required=True, help="GFA file to parse")
+    parser.add_argument("-o", "--outfile", type=Path, default=Path.cwd() / "iterations.fna", help="Output file for bubble chains")
+    parser.add_argument("-l", "--length_cutoff", type=int, default=50000, help="Low-pass cutoff for node length")
+    parser.add_argument("-m", "--min_length", type=int, default=3000, help="Minimum prophage length")
+    parser.add_argument("-x", "--max_paths", type=int, default=1000, help="Maximum number of paths to output")
+    parser.add_argument("-v", "--verbose",action="store_true",help="Enable verbose logging")
+    parser.add_argument("-s", "--seed", type=int, default=None, help="Random seed for path sampling")
+    return parser.parse_args()
 
 
-def path_from_leaf(leaf):
-    """Walk parent links back to the root; return (labels, full sequence)."""
-    labels, seqs = [], []
-    node = leaf
-    while node is not None:
-        labels.append(node.label)
-        seqs.append(node.seq)
-        node = node.parent
-    return labels[::-1], ''.join(seqs[::-1])
+def setup_logging(verbose: bool) -> None:
+    level = logging.DEBUG if verbose else logging.INFO
+
+    logging.basicConfig(
+        level=level,
+        format="%(levelname)s - %(message)s",
+        force=True,
+    )
 
 
 def main():
-    gfa = Path(sys.argv[1]) # GFA file to parse
-    length_cutoff = int(sys.argv[2]) # Low-pass cutoff for node length
-    outfile = sys.argv[3] # Output file for bubble chains
+    args = parse_args()
+    setup_logging(args.verbose)
 
-    nodes, edges = parse_gfa(gfa, length_cutoff)
-    starter_nodes = find_starter_nodes(nodes, edges)
-    print("Starter nodes:", [fmt(s) for s in starter_nodes])
-    chains = find_bubble_chains(starter_nodes, nodes, edges)
+    gfa = args.gfa
+    length_cutoff = args.length_cutoff
+    min_length = args.min_length
+    max_paths = args.max_paths
+    outfile = args.outfile
+    seed = args.seed
+
+    LOG.info(f"Parsing GFA -> '{gfa}'")
+
+    seq_dict, edges = parse_gfa(gfa, length_cutoff)
+
+    LOG.info(f"Found {len(seq_dict)} contigs and {len(edges)} edges")
+
+    chains = find_bubble_chains(edges, seq_dict, min_length)
+
+    LOG.info(f"Found {len(chains)} bubble chains...")
 
     for i, chain in enumerate(chains, 1):
-        print(f"Chain {i}: {len(chain)} bubbles, "
-              f"{fmt(chain[0][0])} -> {fmt(chain[-1][3])}")
-        for bub in chain:
-            print("  ", tuple(fmt(n) for n in bub))
+        LOG.debug(f"Chain {i}: {len(chain)} bubbles")
+        for bubble in chain:
+            LOG.debug(f"\t{bubble}")
 
-    # with open(outfile, 'w') as f:
-    #     for i, chain in enumerate(chains, 1):
-    #         root = build_binary_tree(chain, nodes)
-    #         for j, leaf in enumerate(iter_leaves(root), 1):
-    #             labels, seq = path_from_leaf(leaf)
-    #             f.write(f">chain{i}_path{j} {' '.join(labels)}\n")
-    #             f.write(f"{seq}\n")
+    rng = random.Random(seed)
 
-    # There is a minimum prophage length, so we can filter out any bubble-chains that are too short
-    # Some of these bubbles are actually SNPs, so to save time lets mask SNPs with N's
+    with open(outfile, 'w') as f:
+        for i, chain in enumerate(chains, 1):
+            n_paths = 2 ** len(chain)
+            if n_paths > max_paths:
+                LOG.info(f"Chain {i}: {len(chain)} bubbles -> {n_paths} paths, sampling {max_paths}")
+            else:
+                LOG.info(f"Chain {i}: {len(chain)} bubbles -> {n_paths} paths")
+            for j, (labels, seq) in enumerate(iter_paths(chain, seq_dict, max_paths, n_paths, rng), 1):
+                f.writelines(f">chain{i}_path{j} {' '.join(labels)}\n{seq}\n")
 
 
 if __name__ == "__main__":
