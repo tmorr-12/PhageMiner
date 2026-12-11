@@ -10,11 +10,12 @@ process GENOMAD {
     input:
     tuple val(ID), path(contigs), path(gfa)
     path genomad_db
+    val(MODE)
 
     output:
-    tuple val(ID), path("${ID}_virus.fna"), emit: genomad_fna_ch
-    tuple val(ID), path("${ID}_virus_summary.tsv"), emit: genomad_summary
-    tuple val(ID), path("${ID}_virus_genes.tsv"), emit: genomad_genes
+    tuple val(ID), path("${ID}_${MODE}_virus.fna"), emit: genomad_fna_ch
+    tuple val(ID), path("${ID}_${MODE}_virus_summary.tsv"), emit: genomad_summary
+    tuple val(ID), path("${ID}_${MODE}_virus_genes.tsv"), emit: genomad_genes
     tuple val('genomad'), eval("genomad --version | sed 's/^.*geNomad, version //; s/ .*//'"), topic: versions
 
     script:
@@ -28,10 +29,12 @@ process GENOMAD {
         genomad_out \\
         ${genomad_db}
 
-    sed 's/^>/>${ID}_/' genomad_out/${ID}*_summary/${ID}*_virus.fna > ${ID}_virus.fna
+    sed 's/^>/>${ID}_/' genomad_out/${ID}*_summary/${ID}*_virus.fna > ${ID}_${MODE}_virus.fna
+
     awk -v id="${ID}" 'BEGIN{FS=OFS="\\t"} NR==1{print; next} {\$1=id"_"\$1; print}' \\
-        genomad_out/${ID}*_summary/${ID}*_virus_summary.tsv > ${ID}_virus_summary.tsv
-    mv genomad_out/${ID}_summary/${ID}_virus_genes.tsv ${ID}_virus_genes.tsv
+        genomad_out/${ID}*_summary/${ID}*_virus_summary.tsv > ${ID}_${MODE}_virus_summary.tsv
+
+    mv genomad_out/${ID}_*summary/${ID}*_virus_genes.tsv ${ID}_${MODE}_virus_genes.tsv
     """
 
     stub:
