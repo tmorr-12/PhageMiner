@@ -5,15 +5,16 @@ process GENOMAD {
 
     container "quay.io/biocontainers/genomad:1.12.0--pyhdfd78af_0"
 
-    publishDir "${params.outdir}/genomad", pattern: "*_virus_summary.tsv"
+    publishDir "${params.outdir}/genomad", pattern: "*_virus_*.tsv"
 
     input:
-    tuple val(ID), path(contigs)
+    tuple val(ID), path(contigs), path(gfa)
     path genomad_db
 
     output:
     tuple val(ID), path("${ID}_virus.fna"), emit: genomad_fna_ch
     tuple val(ID), path("${ID}_virus_summary.tsv"), emit: genomad_summary
+    tuple val(ID), path("${ID}_virus_genes.tsv"), emit: genomad_genes
     tuple val('genomad'), eval("genomad --version | sed 's/^.*geNomad, version //; s/ .*//'"), topic: versions
 
     script:
@@ -30,6 +31,7 @@ process GENOMAD {
     sed 's/^>/>${ID}_/' genomad_out/${ID}*_summary/${ID}*_virus.fna > ${ID}_virus.fna
     awk -v id="${ID}" 'BEGIN{FS=OFS="\\t"} NR==1{print; next} {\$1=id"_"\$1; print}' \\
         genomad_out/${ID}*_summary/${ID}*_virus_summary.tsv > ${ID}_virus_summary.tsv
+    mv genomad_out/${ID}_summary/${ID}_virus_genes.tsv ${ID}_virus_genes.tsv
     """
 
     stub:
