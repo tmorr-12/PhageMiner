@@ -8,16 +8,16 @@ process MMSEQS2 {
     publishDir "${params.outdir}/mmseqs2"
 
     input:
-    tuple val(ID), path(fasta), path(gfa)
+    tuple val(ID), path(iterations_fna)
 
     output:
-    tuple val(ID), path("${ID}_cluster_rep_seq.fasta"), path(gfa), emit: rep_seq
+    tuple val(ID), path("${ID}_cluster_rep_seq.fasta"), emit: rep_seq
     // tuple val(""), eval(command), topic: versions
 
     script:
     """
     mmseqs easy-cluster \\
-        ${fasta} \\
+        ${iterations_fna} \\
         ${ID}_cluster tmp \\
         --min-seq-id 0.5 \\
         -c 0.8 \\

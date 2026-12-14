@@ -8,7 +8,7 @@ process GENOMAD {
     publishDir "${params.outdir}/genomad", pattern: "*_virus_*.tsv"
 
     input:
-    tuple val(ID), path(contigs), path(gfa)
+    tuple val(ID), path(contigs)
     path genomad_db
     val(MODE)
 
@@ -39,7 +39,7 @@ process GENOMAD {
 
     stub:
     """
-    touch ${ID}_virus.fna ${ID}_virus_summary.tsv
+    touch ${ID}_${MODE}_virus.fna ${ID}_${MODE}_virus_summary.tsv ${ID}_${MODE}_virus_genes.tsv
     """
 }
 

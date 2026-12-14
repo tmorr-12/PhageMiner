@@ -8,11 +8,11 @@ process TATTLETAIL_LITE {
     publishDir "${params.outdir}/tattletail", pattern: "*_cluster*.tsv"
 
     input:
-    tuple val(ID), path(contigs), path(gfa)
+    tuple val(ID), path(contigs)
 
     output:
-    tuple val(ID), path("${ID}_cluster_evaluation.tsv") , emit: tattletail_out_ch
-    tuple val(ID), path("${ID}_clusters.tsv"), emit: tattletail_clusters
+    tuple val(ID), path(contigs), path("${ID}_cluster_evaluation.tsv"), emit: tattletail_out_ch
+    tuple val(ID), path(contigs), path("${ID}_clusters.tsv"), emit: tattletail_clusters
     // tuple val(""), eval(), topic: versions
 
     script:

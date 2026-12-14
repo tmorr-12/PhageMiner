@@ -8,7 +8,7 @@ process CHECKV {
     publishDir "${params.outdir}/checkv", pattern: "*_checkv_summary.tsv"
 
     input:
-    tuple val(ID), path(genomad_fna)
+    tuple val(ID), path(fna)
     path(checkv_db)
 
     output:
@@ -21,7 +21,7 @@ process CHECKV {
     mkdir -p checkv_out
 
     export CHECKVDB=${checkv_db}
-    checkv end_to_end ${genomad_fna} checkv_out -t ${task.cpus}
+    checkv end_to_end ${fna} checkv_out -t ${task.cpus}
 
     mv checkv_out/quality_summary.tsv ${ID}_checkv_summary.tsv
     mv checkv_out/viruses.fna ${ID}_viruses.fna

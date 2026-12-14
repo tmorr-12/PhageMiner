@@ -5,22 +5,22 @@ process BUBBLE_CHAINS {
     publishDir "${params.outdir}/bubble_chain_iterations", pattern: "*.fna"
 
     input:
-    tuple val(ID), path(contigs), path(gfa)
+    tuple val(ID), path(gfa)
 
     output:
-    tuple val(ID), path("${ID}.fna"), path(gfa), emit: iterations
+    tuple val("${ID}_bubble"), path("${ID}_iterations.fna"), emit: iterations
 
     script:
     def command = "${projectDir}/bin/bubble_chains.py"
     """
     ${command} \\
         --gfa ${gfa} \\
-        --outfile ${ID}.fna \\
+        --outfile ${ID}_iterations.fna \\
         --verbose
     """
 
     stub:
     """
-    touch ${ID}.fna
+    touch ${ID}_iterations.fna
     """
 }
