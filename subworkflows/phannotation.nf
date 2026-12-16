@@ -19,20 +19,11 @@ workflow PHANNOTATION {
 
     main:
     ABRICATE(checkv_fna_ch)
-    DEFENSE_FINDER(
-        checkv_fna_ch, 
-        defensefinder_models_ch
-    )
+    DEFENSE_FINDER(checkv_fna_ch, defensefinder_models_ch)
 
-    PHAROKKA(
-        checkv_fna_ch, 
-        pharokka_db_ch
-    )
+    PHAROKKA(checkv_fna_ch, pharokka_db_ch)
 
-    PHOLD(
-        PHAROKKA.out.pharokka_gbk_ch, 
-        phold_db_ch
-    )
+    PHOLD(PHAROKKA.out.pharokka_gbk_ch, phold_db_ch)
 
     checkv_fna_ch
         .map { it[1..2] }
