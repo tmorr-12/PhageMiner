@@ -10,10 +10,13 @@ import argparse
 import logging
 import math
 import random
+import subprocess
 from collections import defaultdict
 from itertools import product
 from pathlib import Path
 from typing import NamedTuple
+
+from Bio import SeqIO
 
 FLIP = {'+': '-', '-': '+'}
 COMP = str.maketrans('ATCG', 'TAGC')
@@ -180,15 +183,94 @@ def iter_paths(chain: list[Bubble], seq_dict: dict[str, str], max_paths: int | N
         yield labels, head_seq + ''.join(c[1] for c in combo)
 
 
+def run_mmseqs2(ID: str, it: Path, outdir: Path, min_seq_id: str, coverage: str, cov_mode: str, threads: str) -> Path:
+    prefix = outdir / f"{ID}_cluster"
+    tmp_dir = outdir / f"{ID}_tmp" 
+    rep_seq = Path(f"{prefix}_rep_seq.fasta")
+    cmd = [
+        "mmseqs", "easy-cluster",
+        it,
+        prefix,
+        tmp_dir
+        "--min-seq-id", min_seq_id,
+        "-c", coverage,
+        "--cov-mode", cov_mode,
+        "--threads", threads
+    ]
+    try:
+        subprocess.run(cmd, check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as e:
+       print(f"MMseqs2 failed: {e}\n{e.returncode}\n{e.stderr}")
+       raise
+    return rep_seq
+
+
+def run_genomad(ID: str, contigs: Path, genomad_db: Path, mode: str, outdir: Path, threads: str) -> Path:
+    genomad_out = outdir / "genomad_out"
+    cmd = [
+        "genomad", 
+        "end-to-end",
+        "--threads", threads,
+        f"--{mode}",
+        "--cleanup",
+        str(contigs),
+        str(genomad_out),
+        str(genomad_db),
+    ]
+    try:
+        subprocess.run(cmd, check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as e:
+       print(f"geNomad failed: {e}\n{e.returncode}\n{e.stderr}")
+       raise
+
+    results = genomad_out / f"{ID}_summary"
+    genes = results / f"{ID}_virus_genes.tsv"
+    return genes
+
+
+def dereplicate_chains(genes_tsv: Path, chains_fasta: Path, outfile: Path):
+    df = pd.read_csv(genes_tsv, sep="\t")
+    df = df[["gene", "start", "end", "length", "gc_content", "evalue", "annotation_description"]]
+    dedup_df = df.drop_duplicates(subset=["length", "gc_content", "evalue", "annotation_description"])
+
+    diverse_genes = dedup_df["gene"].to_list()
+    target_paths = set()
+    for gene in diverse_genes:
+        gene = gene.split("_")
+        target_paths.add(f"{gene[0]}_{gene[1]}")
+
+    if len(target_paths) == 0:
+        print("NO")
+    else:
+        print("YES")
+
+    with open(outfile, "w") as out_f:
+        for record in SeqIO.parse(chains_fasta, "fasta"):
+            if record.id in target_paths:
+                SeqIO.write(record, out_f, "fasta")
+
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description="Build iterations of fragmented prophage sequence for gene discovery")
+    parser.add_argument("-i", "--id", type=str, required=True, help="Sample ID")
     parser.add_argument("-g", "--gfa", type=Path, required=True, help="GFA file to parse")
-    parser.add_argument("-o", "--outfile", type=Path, default=Path.cwd() / "iterations.fna", help="Output file for bubble chains")
+    parser.add_argument("-o", "--outdir", type=Path, default=Path.cwd(), help="Path to output directory")
     parser.add_argument("-l", "--length_cutoff", type=int, default=50000, help="Low-pass cutoff for node length")
     parser.add_argument("-m", "--min_length", type=int, default=3000, help="Minimum prophage length")
     parser.add_argument("-x", "--max_paths", type=int, default=1000, help="Maximum number of paths to output")
     parser.add_argument("-v", "--verbose",action="store_true",help="Enable verbose logging")
     parser.add_argument("-s", "--seed", type=int, default=None, help="Random seed for path sampling")
+    parser.add_argument("-t", "--threads", type=str, default="8", help="No. threads for MMseqs2 and geNomad")
+
+    mmseqs2 = parser.add_argument_group("MMseqs2")
+    mmseqs2.add_argument("--min_seq_id", type=str, default="0.5", help="Minimum sequence clustering identity")
+    mmseqs2.add_argument("--coverage", type=str, default="0.8", help="Fraction of aligned residues (see --cov-mode)")
+    mmseqs2.add_argument("--cov_mode", type=str, default="1", help="MMseqs coverage mode")
+
+    genomad = parser.add_argument_group("geNomad")
+    genomad.add_argument("--genomad_db", type=Path, required=True, help="Path to geNomad database")
+    genomad.add_argument("--mode", type=str, required=True, help="geNomad mode, reccommended: 'conservative'")
     return parser.parse_args()
 
 
@@ -206,39 +288,56 @@ def main():
     args = parse_args()
     setup_logging(args.verbose)
 
-    gfa = args.gfa
-    length_cutoff = args.length_cutoff
-    min_length = args.min_length
-    max_paths = args.max_paths
-    outfile = args.outfile
-    seed = args.seed
+    LOG.info(f"Parsing GFA -> '{args.gfa}'")
 
-    LOG.info(f"Parsing GFA -> '{gfa}'")
-
-    seq_dict, edges = parse_gfa(gfa, length_cutoff)
+    seq_dict, edges = parse_gfa(args.gfa, args.length_cutoff)
 
     LOG.info(f"Found {len(seq_dict)} contigs and {len(edges)} edges")
 
-    chains = find_bubble_chains(edges, seq_dict, min_length)
+    chains = find_bubble_chains(edges, seq_dict, args.min_length)
 
     LOG.info(f"Found {len(chains)} bubble chains...")
 
-    for i, chain in enumerate(chains, 1):
-        LOG.debug(f"Chain {i}: {len(chain)} bubbles")
-        for bubble in chain:
-            LOG.debug(f"\t{bubble}")
-
-    rng = random.Random(seed)
-
-    with open(outfile, 'w') as f:
+    rng = random.Random(args.seed)
+    iterations_fna = args.outdir / f"{args.id}_iterations.fna"
+    with open(iterations_fna, 'w') as f:
         for i, chain in enumerate(chains, 1):
             n_paths = 2 ** len(chain)
-            if n_paths > max_paths:
-                LOG.info(f"Chain {i}: {len(chain)} bubbles -> {n_paths} paths, sampling {max_paths}")
+            if n_paths > args.max_paths:
+                LOG.info(f"Chain {i}: {len(chain)} bubbles -> {n_paths} paths, sampling {args.max_paths}")
             else:
                 LOG.info(f"Chain {i}: {len(chain)} bubbles -> {n_paths} paths")
-            for j, (labels, seq) in enumerate(iter_paths(chain, seq_dict, max_paths, n_paths, rng), 1):
+            for j, (labels, seq) in enumerate(iter_paths(chain, seq_dict, args.max_paths, n_paths, rng), 1):
                 f.writelines(f">chain{i}_path{j} {' '.join(labels)}\n{seq}\n")
+
+    LOG.info("Clustering bubble chains with MMseqs2...")
+
+    rep_seq = run_mmseqs2(
+        args.id, 
+        iterations_fna, 
+        args.outdir, 
+        args.min_seq_id, 
+        args.coverage, 
+        args.cov_mode, 
+        args.threads
+    )
+    
+    LOG.info("Finding viral genes with geNomad...")
+
+    genes = run_genomad(
+        args.id, 
+        rep_seq,
+        args.genomad_db,
+        args.mode,
+        args.outdir,
+        args.threads
+    )
+
+    LOG.info("Writing dereplicated chains...")
+
+    dereplicate_chains(genes, rep_seq, args.outdir / f"{ID}_derep.fna")
+
+    LOG.info("Done!")
 
 
 if __name__ == "__main__":

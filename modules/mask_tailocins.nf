@@ -2,7 +2,7 @@ process MASK_TAILOCINS {
     tag "${ID}"
     label "small"
 
-    // container "" //update container to contain tailocin yaml stuff
+    container "ghcr.io/tmorr-12/tailocin:0.0.1"
 
     input:
     tuple val(ID), path(query), path(genomad_fna)

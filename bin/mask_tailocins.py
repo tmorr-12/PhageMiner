@@ -4,6 +4,7 @@ import argparse
 import logging
 import subprocess
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 import pandas as pd
@@ -276,16 +277,22 @@ def main():
 
     df = df.loc[df["is_candidate"], ["contig", "start", "end"]]
 
-    regions = {}
-    for row in df.itertuples(index=False):
-        regions.setdefault(str(row.contig), []).append((int(row.start), int(row.end)))
+    regions = defaultdict(list)
+    for _, row in df.iterrows():
+        regions[row["contig"]].append((int(row["start"]), int(row["end"])))
 
     LOG.debug(f"Tailocin regions: {regions}")
 
     with open(args.outdir / f"{args.id}_masked.fna", "w") as out_f:
         for record in SeqIO.parse(args.genomad_fna, "fasta"):
-            name, _, loc = record.id.partition("|")
-            contig = name.split("_")[-1]
+            # >23 -> whole contig
+            # >1|provirus_81433_131807 -> prophage
+            parts = record.id.split("|")
+            contig = parts[0]
+            if len(parts) == 2:
+                loc = parts[1]
+            else:
+                loc = False
 
             if contig in regions:
                 if not loc:

@@ -1,14 +1,17 @@
 process BUBBLE_CHAINS {
     tag "${ID}"
-    label "small"
+    label "medium"
 
-    publishDir "${params.outdir}/bubble_chain_iterations", pattern: "*.fna"
+    // container ""
+
+    // publishDir "${params.outdir}/bubble_chains", pattern: "*.fna" // work out which file to save here
 
     input:
     tuple val(ID), path(gfa)
+    path(genomad_db_ch)
 
     output:
-    tuple val("${ID}_bubble"), path("${ID}_iterations.fna"), emit: iterations
+    tuple val(ID), path("${ID}_derep.fna"), emit: derep_fna_ch
 
     script:
     def command = "${projectDir}/bin/bubble_chains.py"
