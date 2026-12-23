@@ -134,6 +134,8 @@ def parse_matches(
     if not matches.exists():
         print("ERROR: Blast file does not exist, exiting...")
         sys.exit(1)
+    if matches.stat().st_size == 0:
+        return pd.DataFrame(columns=["qseqid", "sseqid", "function", "pident", "length", "bitscore", "evalue"])
 
     headers = [
         "qseqid", 
@@ -166,6 +168,9 @@ def parse_matches(
 
 
 def find_clusters(hits_df: pd.DataFrame, window_bp: int) -> pd.DataFrame:
+    if hits_df.empty:
+        return hits_df.assign(cluster=pd.Series(dtype="int64"))
+
     df = hits_df.sort_values(["contig", "start"]).reset_index(drop=True)
 
     prev_end = (

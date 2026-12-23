@@ -304,6 +304,10 @@ def main():
     LOG.info(f"Found {len(seq_dict)} contigs and {len(edges)} edges")
 
     chains = find_bubble_chains(edges, seq_dict, args.min_length)
+    
+    if len(chains) == 0:
+        Path(f"{args.id}_derep.fna").touch()
+        return
 
     LOG.info(f"Found {len(chains)} bubble chains...")
 

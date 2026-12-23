@@ -4,7 +4,9 @@ import argparse
 from pathlib import Path
 from collections import defaultdict
 import gzip
+
 import pandas as pd
+from Bio import SeqIO
 
 
 def parse_args():
@@ -17,50 +19,34 @@ def parse_args():
     return parser.parse_args()
 
 
-def parse_summary(summary, filter_col, filter_val, id_col):
-    df = pd.read_csv(summary, sep="\t")
-    df = df[df[filter_col] >= filter_val]
-    return df[id_col].to_list()
-
-
 def store_contigs(fasta):
     opener = gzip.open if str(fasta).endswith(".gz") else open
     contig_dict = {}
-    name = None
-    chunks = []
-
     with opener(fasta, "rt") as f:
-        for line in f:
-            line = line.strip()
-            if line.startswith(">"):
-                if name is not None:
-                    contig_dict[name] = "".join(chunks)
-                name = line[1:].split()[0]
-                chunks = []
-            else:
-                chunks.append(line)
-
-        if name is not None:  # final contig
-            contig_dict[name] = "".join(chunks)
-
+        for rec in SeqIO.parse(f, "fasta"):
+            contig_dict[rec.id] = rec
     return contig_dict
 
 
 def main():
     args = parse_args()
 
-    completeness = parse_summary(args.checkv_summary, "completeness", args.min_completeness, "contig_id")
+    df = pd.read_csv(args.checkv_summary, sep="\t")
+    df = df[df["completeness"] >= args.min_completeness]
+    completeness = df["contig_id"].to_list()
     
     viral_contigs = store_contigs(args.checkv_viral_fasta)
     proviral_contigs = store_contigs(args.checkv_proviral_fasta)
     
     with open(f"{args.id}_filtered.fna", "w") as out_f:
         for c in completeness:
-            out_f.write(f">{c}\n")
+            rec = None
             if c in viral_contigs.keys():
-                out_f.write(f"{viral_contigs[c]}\n")
+                rec = viral_contigs[c]
             if f"{c}_1" in proviral_contigs.keys():
-                out_f.write(f"{proviral_contigs[f"{c}_1"]}\n")
+                rec = proviral_contigs[f"{c}_1"]
+            if rec:
+                SeqIO.write(rec, out_f, "fasta")
     
 
 if __name__ == "__main__":

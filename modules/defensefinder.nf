@@ -8,24 +8,22 @@ process DEFENSE_FINDER {
     publishDir "${params.outdir}/defense_finder"
 
     input:
-    tuple val(ID), path(vir_fna), path(provir_fna)
+    tuple val(ID), path(fna)
     path(models)
 
     output:
-    path("${ID}*_defense_finder_genes.tsv"), emit: genes
+    path("${ID}*_defense_finder_genes.tsv"), emit: defense_genes_ch
     // tuple val('defense-finder'), eval("defense-finder version | cut -d ' ' -f 4"), topic: versions
     
     script:
     """
     export HOME=\$PWD
 
-    cat ${vir_fna} ${provir_fna} > ${ID}.fna
-
     defense-finder run \\
         --models-dir ${models} \\
         --skip-model-version-check \\
         -w ${task.cpus} \\
-        ${ID}.fna
+        ${fna}
     """
 
     stub:

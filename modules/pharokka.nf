@@ -6,7 +6,7 @@ process PHAROKKA {
     container "quay.io/biocontainers/pharokka:1.10.1--pyhdfd78af_0"
 
     input:
-    tuple val(ID), path(vir_fa), path(provir_fa)
+    tuple val(ID), path(fna)
     path(pharokka_db)
 
     output:
@@ -14,11 +14,10 @@ process PHAROKKA {
 
     script:
     """
-    cat ${vir_fa} >> ${provir_fa}
     mkdir pharokka_out
 
     pharokka run \\
-        -i ${provir_fa} \\
+        -i ${fna} \\
         -o pharokka_out \\
         -f \\
         -d ${pharokka_db} \\

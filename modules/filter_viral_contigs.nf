@@ -2,14 +2,13 @@ process FILTER_VIRAL_CONTIGS {
     tag "${ID}"
     label "minimal"
 
-    container "quay.io/biocontainers/pandas:2.2.1"
+    container "ghcr.io/tmorr-12/bio-env:0.0.1"
 
     input:
-    tuple val(ID), path(checkv_summary)
-    tuple val(rID), path(vir_fna), path(provir_fna)
+    tuple val(ID), path(checkv_summary), path(vir_fna), path(provir_fna)
 
     output:
-    tuple val(ID), path("${ID}_filtered.fna")
+    tuple val(ID), path("${ID}_filtered.fna"), emit: passed_ch
 
     script:
     def command = "${projectDir}/bin/filter_viral_contigs.py"

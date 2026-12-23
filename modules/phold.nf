@@ -12,7 +12,7 @@ process PHOLD {
     path(phold_db)
 
     output:
-    tuple val(ID), path("${ID}_phold.gbk")
+    tuple val(ID), path("${ID}_phold.gbk"), emit: phold_out_ch
 
     script:
     """
@@ -31,7 +31,7 @@ process PHOLD {
 
     stub:
     """
-    mkdir phold_out
+    touch ${ID}_phold.gbk
     """
 }
 
@@ -56,7 +56,7 @@ process PHOLD_DB_DOWNLOAD {
 
     stub:
     """
-    mkdir pharokka_db
-    touch pharokka_db/db
+    mkdir phold_db
+    touch phold_db/db
     """
 }

@@ -1,5 +1,5 @@
 process BUBBLE_CHAINS {
-    tag "${ID}"
+    tag "${ID}_bubble"
     label "medium"
 
     container "ghcr.io/tmorr-12/bubble_chains:0.0.1"
@@ -11,7 +11,7 @@ process BUBBLE_CHAINS {
     path(genomad_db)
 
     output:
-    tuple val(ID), path("${ID}_derep.fna"), emit: derep_fna_ch
+    tuple val("${ID}_bubble"), path("${ID}_derep.fna"), emit: derep_fna_ch
 
     script:
     def command = "${projectDir}/bin/bubble_chains.py"
@@ -37,6 +37,6 @@ process BUBBLE_CHAINS {
 
     stub:
     """
-    touch ${ID}_iterations.fna
+    touch ${ID}_derep.fna
     """
 }

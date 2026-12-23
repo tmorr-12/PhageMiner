@@ -8,31 +8,31 @@ process VCONTACT3 {
     publishDir "${params.outdir}"
 
     input:
-    path(vir_mfa)
+    path(fastas, stageAs: "fastas/*")
     path(vcontact3_db)
-    val(ids)
 
     output:
-    path("classification.csv")
+    path("final_assignments.csv"), emit: assignments_out_ch
 
     script:
     """
+    for file in fastas/*; do
+        cat \${file} >> seqs.fna
+    done 
+
     vcontact3 run \\
-        --nucleotide ${vir_mfa} \\
+        --nucleotide seqs.fna \\
         --output vcontact3_results \\
         --db-version 230 \\
         -d ${vcontact3_db} \\
         -t ${task.cpus}
 
-    head -n 1 vcontact3_results/exports/final_assignments.csv > classification.csv
-    for id in ${ids.join(' ')}; do
-        grep \${id} vcontact3_results/exports/final_assignments.csv >> classification.csv
-    done
+    mv vcontact3_results/exports/final_assignments.csv final_assignments.csv
     """
 
     stub:
     """
-    touch classification.csv
+    touch final_assignments.csv
     """
 }
 
