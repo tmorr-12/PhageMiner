@@ -1,0 +1,11 @@
+name: bubble_chains
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python
+  - pandas
+  - biopython
+  - mmseqs2
+  - genomad

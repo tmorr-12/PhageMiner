@@ -29,8 +29,8 @@ process GENOMAD {
         genomad_out \\
         ${genomad_db}
 
-    mv genomad_out/${ID}*_summary/${ID}*_virus.fna > ${ID}_virus.fna
-    mv genomad_out/${ID}*_summary/${ID}*_virus_summary.tsv > ${ID}_virus_summary.tsv
+    mv genomad_out/${ID}*_summary/${ID}*_virus.fna ${ID}_virus.fna
+    mv genomad_out/${ID}*_summary/${ID}*_virus_summary.tsv ${ID}_virus_summary.tsv
     mv genomad_out/${ID}_*summary/${ID}*_virus_genes.tsv ${ID}_virus_genes.tsv
     """
 

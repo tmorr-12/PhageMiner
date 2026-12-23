@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from Bio import SeqIO
+import pandas as pd
 
 FLIP = {'+': '-', '-': '+'}
 COMP = str.maketrans('ATCG', 'TAGC')
@@ -191,7 +192,7 @@ def run_mmseqs2(ID: str, it: Path, outdir: Path, min_seq_id: str, coverage: str,
         "mmseqs", "easy-cluster",
         it,
         prefix,
-        tmp_dir
+        tmp_dir,
         "--min-seq-id", min_seq_id,
         "-c", coverage,
         "--cov-mode", cov_mode,
@@ -207,24 +208,38 @@ def run_mmseqs2(ID: str, it: Path, outdir: Path, min_seq_id: str, coverage: str,
 
 def run_genomad(ID: str, contigs: Path, genomad_db: Path, mode: str, outdir: Path, threads: str) -> Path:
     genomad_out = outdir / "genomad_out"
-    cmd = [
+
+    anno_cmd = [
         "genomad", 
-        "end-to-end",
+        "annotate",
         "--threads", threads,
-        f"--{mode}",
         "--cleanup",
         str(contigs),
         str(genomad_out),
         str(genomad_db),
     ]
     try:
-        subprocess.run(cmd, check=True, capture_output=True, text=True)
+        subprocess.run(anno_cmd, check=True, capture_output=True, text=True)
     except subprocess.CalledProcessError as e:
        print(f"geNomad failed: {e}\n{e.returncode}\n{e.stderr}")
        raise
 
-    results = genomad_out / f"{ID}_summary"
-    genes = results / f"{ID}_virus_genes.tsv"
+    provir_cmd = [
+        "genomad",
+        "find-proviruses",
+        "--cleanup",
+        "--threads", threads,
+        str(contigs),
+        str(genomad_out),
+        str(genomad_db),
+    ]
+    try:
+        subprocess.run(provir_cmd, check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as e:
+       print(f"geNomad failed: {e}\n{e.returncode}\n{e.stderr}")
+       raise
+
+    genes = genomad_out / f"{ID}_cluster_rep_seq_find_proviruses" / f"{ID}_cluster_rep_seq_provirus_genes.tsv"
     return genes
 
 
@@ -239,16 +254,10 @@ def dereplicate_chains(genes_tsv: Path, chains_fasta: Path, outfile: Path):
         gene = gene.split("_")
         target_paths.add(f"{gene[0]}_{gene[1]}")
 
-    if len(target_paths) == 0:
-        print("NO")
-    else:
-        print("YES")
-
     with open(outfile, "w") as out_f:
         for record in SeqIO.parse(chains_fasta, "fasta"):
             if record.id in target_paths:
                 SeqIO.write(record, out_f, "fasta")
-
 
 
 def parse_args():
@@ -335,7 +344,7 @@ def main():
 
     LOG.info("Writing dereplicated chains...")
 
-    dereplicate_chains(genes, rep_seq, args.outdir / f"{ID}_derep.fna")
+    dereplicate_chains(genes, rep_seq, f"{args.id}_derep.fna")
 
     LOG.info("Done!")
 
