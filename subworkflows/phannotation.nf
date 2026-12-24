@@ -19,7 +19,6 @@ workflow PHANNOTATION {
     vct3_in_ch = prophages
         .map { it -> it[1] }
         .collect()
-
     VCONTACT3(vct3_in_ch, vcontact3_db_ch)
 
     ABRICATE(prophages)

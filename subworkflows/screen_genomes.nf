@@ -37,7 +37,7 @@ workflow SCREEN_GENOMES {
 
     FILTER_VIRAL_CONTIGS(cv_ch)
     FILTER_VIRAL_CONTIGS.out.passed_ch
-        .filter { id, f -> f.size() > 0 }
+        .filter { id, fna -> fna.countLines() > 1 }
         .set { prophages }
 
     emit:

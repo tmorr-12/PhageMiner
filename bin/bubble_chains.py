@@ -208,7 +208,6 @@ def run_mmseqs2(ID: str, it: Path, outdir: Path, min_seq_id: str, coverage: str,
 
 def run_genomad(ID: str, contigs: Path, genomad_db: Path, mode: str, outdir: Path, threads: str) -> Path:
     genomad_out = outdir / "genomad_out"
-
     anno_cmd = [
         "genomad", 
         "annotate",
@@ -224,22 +223,7 @@ def run_genomad(ID: str, contigs: Path, genomad_db: Path, mode: str, outdir: Pat
        print(f"geNomad failed: {e}\n{e.returncode}\n{e.stderr}")
        raise
 
-    provir_cmd = [
-        "genomad",
-        "find-proviruses",
-        "--cleanup",
-        "--threads", threads,
-        str(contigs),
-        str(genomad_out),
-        str(genomad_db),
-    ]
-    try:
-        subprocess.run(provir_cmd, check=True, capture_output=True, text=True)
-    except subprocess.CalledProcessError as e:
-       print(f"geNomad failed: {e}\n{e.returncode}\n{e.stderr}")
-       raise
-
-    genes = genomad_out / f"{ID}_cluster_rep_seq_find_proviruses" / f"{ID}_cluster_rep_seq_provirus_genes.tsv"
+    genes = genomad_out / f"{ID}_cluster_rep_seq_annotate" / f"{ID}_cluster_rep_seq_genes.tsv"
     return genes
 
 
